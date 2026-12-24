@@ -895,13 +895,21 @@ def main():
                 hit = armA[armA[pcol] < ALPHA]["local_depth"].values
                 non = armA[armA[pcol] >= ALPHA]["local_depth"].values
                 if len(hit) >= 2 and len(non) >= 5:
-                    sp = np.sqrt((np.var(hit, ddof=1) if len(hit) > 1 else 0.0
-                                  + np.var(non, ddof=1)) / 2)
+                    # BUG FIXED: the ternary used to swallow the non-hit
+                    # variance, so the pooled SD was sqrt(var(hits)/2) and the
+                    # SMD was inflated by however small the hit variance was.
+                    # With 4 hits that is very unstable.
+                    vh = float(np.var(hit, ddof=1)) if len(hit) > 1 else 0.0
+                    vn = float(np.var(non, ddof=1))
+                    sp = np.sqrt((vh + vn) / 2.0)
                     d = ((np.mean(hit) - np.mean(non)) / sp
                          if sp > 0 else np.nan)
                     log(f"  DEPTH DIAGNOSTIC  median local depth: hits "
-                        f"{np.median(hit):,.0f} vs non-hits "
-                        f"{np.median(non):,.0f} | SMD {d:+.3f}")
+                        f"{np.median(hit):,.0f} (n={len(hit)}) vs non-hits "
+                        f"{np.median(non):,.0f} (n={len(non)}) | SMD {d:+.3f}")
+                    if len(hit) < 10:
+                        log(f"    SMD on {len(hit)} hits is unstable; read the "
+                            f"medians, not the SMD.")
                     log("    A large positive SMD means the hits are simply the")
                     log("    deepest neighbourhoods and conditioning on n did")
                     log("    not do its job.")
